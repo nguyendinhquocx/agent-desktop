@@ -52,6 +52,11 @@ a `TIMEOUT` error no longer signals an oversized tree. A `--root` drill-down is
 unaffected: it replaces refs inside an existing snapshot, so an incomplete
 observation still returns `TIMEOUT` rather than a partial tree.
 
+On macOS a snapshot of an `AXTable` or `AXOutline` reads only the rows on screen. The container carries
+`"subtree_truncated": true` and `children_count` set to its total row count, and `data.complete` is `false`. Scroll the
+container and snapshot again to see other rows, or run `snapshot --root <table ref>`: a drill reads every row and is
+never partial. `find` also searches every row.
+
 Version 2.1 replaces the 2.0 `error.retry_command` string with the structured
 `error.recovery` object and adds `error.disposition`. Consumers must select a
 recovery strategy from `recovery.strategy` only when `disposition.retry` is
@@ -240,7 +245,7 @@ Every ref is re-identified from its stored entry or refused, and `details.kind` 
 | `retained_object_stale` | `STALE_REF` | The element's recorded address is dead or no longer names it. macOS: its process, role or recorded identifier no longer matches; `details.reason` is `dead`, `pid`, `role`, `native_identifier`, or `legacy` for a ref saved by an earlier release whose address can no longer be checked. Linux (GTK apps): `details.reason` is `bus` (the accessibility bus restarted), `window` (the ref's window is another one now), `chain` (a parent no longer lists its recorded child; `details.depth` is the link, 0 for the application root, which drops a closed window) or `identity` (the element's role, stable name, description or native id changed). No search runs, so the ref cannot land on a look-alike. Take a fresh snapshot. |
 | `saved_ref_absent` | `STALE_REF` | No live element matches the stored role and stable fields over complete evidence, so the element is gone. Take a fresh snapshot. |
 | `saved_ref_ambiguous` | `AMBIGUOUS_TARGET` | An element identical to the captured one appeared, so two or more live elements match the stored role and stable fields. A fresh snapshot refuses both as twins; act on a control that is unique in the window. |
-| `identity_not_unique` | `AMBIGUOUS_TARGET` | A complete read found the ref's element twinned with another of the same role and stable fields when it was captured, so nothing is searched. It is reached on Windows, on Linux for Qt and other toolkits, and on macOS when the element yields no address. A twin is refused by every snapshot; only an explicit coordinate click (`--headed mouse-click --xy`) can pick one, it takes the foreground, and it is unavailable on a Linux Wayland session. |
+| `identity_not_unique` | `AMBIGUOUS_TARGET` | A complete read found the ref's element twinned with another of the same role and stable fields when it was captured, so nothing is searched. It is reached on Windows, on Linux for Qt and other toolkits, and on macOS when the element yields no address. A twin is refused by every snapshot; only an explicit coordinate click can pick one: `--headed mouse-click --xy` (it takes the foreground and is unavailable on a Linux Wayland session) or the headless `mouse-click --window-id --window-xy`. |
 | `identity_unproven` | `AMBIGUOUS_TARGET` | The snapshot did not prove the ref unique, because it ran out of budget before it read the whole window, so nothing is searched. The snapshot carries `data.identity_unproven`. Retake it with a larger `--timeout-ms` and pass the same value to the action, which reads the whole window again. |
 | `element_token_required` | `STALE_REF` | The platform re-identifies this ref only through the element token captured with it, and the ref carries none it can read. Nothing is searched, so this does not say the element is gone. Take a fresh snapshot and use the new ref |
 

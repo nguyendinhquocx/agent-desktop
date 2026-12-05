@@ -69,7 +69,9 @@ pub(crate) fn window_records_until(
     stabilize_records_until(deadline, || capture_once(deadline, scope))
 }
 
-fn capture_once(
+/// One read of the window list with no wait for two equal captures, for a
+/// caller that needs one pid's owner names and not a settled desktop.
+pub(crate) fn capture_once(
     deadline: Deadline,
     scope: WindowRecordScope<'_>,
 ) -> Result<Vec<WindowRecord>, AdapterError> {
@@ -166,9 +168,14 @@ pub(crate) fn records_from_dictionaries(
 }
 
 pub(super) fn window_dictionaries() -> Result<Vec<WindowDictionary>, AdapterError> {
+    dictionaries_with(window_list_options())
+}
+
+pub(super) fn dictionaries_with(
+    options: core_graphics::window::CGWindowListOption,
+) -> Result<Vec<WindowDictionary>, AdapterError> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_graphics::display::CGDisplay;
-    let options = window_list_options();
     let array = CGDisplay::window_list_info(options, None).ok_or_else(|| {
         inventory_error("CGWindowListCopyWindowInfo returned null instead of a window inventory")
     })?;
@@ -355,7 +362,7 @@ pub(crate) fn bool_field(dict: &WindowDictionary, key: &str) -> Result<bool, Ada
         .ok_or_else(|| invalid_field_error(key))
 }
 
-fn rect_field(dict: &WindowDictionary, key: &str) -> Option<Rect> {
+pub(super) fn rect_field(dict: &WindowDictionary, key: &str) -> Option<Rect> {
     use crate::tree::properties::cf_type::borrowed_cf_dictionary;
     use core_foundation::base::TCFType;
 
