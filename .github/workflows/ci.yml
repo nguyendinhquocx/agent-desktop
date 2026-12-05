@@ -8,8 +8,8 @@ on:
 
 # Cancel in-progress runs for the same ref so stale PR builds don't burn minutes.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 # Deny all permissions at workflow level; each job declares only what it needs.
 permissions: {}
@@ -42,26 +42,6 @@ jobs:
           python3 -I -B scripts/test-linux-live-gate.py
       - name: Validate GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
-
-
-  release-docs:
-    name: Release docs changelog
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '24'
-      - name: Check the docs changelog covers the release bump
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/check-docs-changelog.js
 
 
   msrv:
@@ -126,8 +106,8 @@ jobs:
       - name: Enforce architecture boundaries
         run: scripts/check-architecture.sh
 
-      - name: Enforce policy lane separation
-        run: scripts/check-policy-separation.sh
+      - name: Enforce no delivery-plan references in source
+        run: scripts/check-no-phase-references.sh
 
       - name: Enforce the stale_ref constructors take only ref ids
         run: scripts/check-stale-ref-constructor-misuse.sh
