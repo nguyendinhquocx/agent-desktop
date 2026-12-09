@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs a command against a private headless gnome-shell Wayland session.
-# Usage: scripts/private-session.sh -- scripts/private-wayland-shell.sh [--] command [args...]
+# Usage: tests/e2e-linux/session/private-session.sh -- tests/e2e-linux/session/private-wayland-shell.sh [--] command [args...]
 # The shell is started inside the private session's runtime dir and bus with --no-x11: the
 # Xwayland start-up is what hangs the shell two starts in three, with its socket present and
 # its services unanswering (ledger L28-10, L28-28), and without it the first RemoteDesktop
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 [ -n "${AGENT_DESKTOP_PRIVATE_SESSION:-}" ] || {
-  echo "private-wayland-shell: run it through scripts/private-session.sh" >&2
+  echo "private-wayland-shell: run it through tests/e2e-linux/session/private-session.sh" >&2
   exit 2
 }
 no_input=0

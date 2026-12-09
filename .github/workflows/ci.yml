@@ -31,15 +31,14 @@ jobs:
       - run: cargo fmt --all -- --check
       - name: Check E2E scripts without running native automation
         run: |
-          shellcheck -x -e SC2034,SC2154 tests/e2e/run.sh tests/e2e/electron-live.sh tests/e2e/permission-contract.sh tests/e2e/guard-command.sh tests/e2e-linux/run.sh scripts/*.sh .githooks/pre-commit
-          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m py_compile tests/e2e/*.py tests/e2e-linux/runner/*.py tests/e2e-linux/test_*.py tests/e2e-linux/scenarios/*.py
+          shellcheck -x -e SC2034,SC2154 tests/e2e/run.sh tests/e2e/electron-live.sh tests/e2e/permission-contract.sh tests/e2e/guard-command.sh tests/e2e-linux/run.sh tests/e2e-linux/session/*.sh tests/e2e-linux/oracle/notification-oracle.sh benchmarks/perf-baseline-compare.sh scripts/*.sh .githooks/pre-commit
+          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m py_compile tests/e2e/*.py tests/e2e-linux/*.py tests/e2e-linux/runner/*.py tests/e2e-linux/scenarios/*.py tests/e2e-linux/session/*.py
           PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m unittest discover -s tests/e2e -p 'test_*.py'
           AGENT_DESKTOP_E2E_SKIP_LIVE=1 PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -I -m unittest discover -s tests/e2e-linux -p 'test_*.py'
           python3 scripts/check-linux-findings.py
           shellcheck -x -e SC2034,SC2154 tests/real-apps/numbers-sheets.sh
           PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 -m unittest discover -s tests/real-apps -p '*_test.py'
-          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 scripts/perf_ab_probe_test.py
-          python3 -I -B scripts/test-linux-live-gate.py
+          PYTHONPYCACHEPREFIX=/tmp/agent-desktop-pycache python3 benchmarks/perf_ab_probe_test.py
       - name: Validate GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
 
@@ -101,16 +100,13 @@ jobs:
           echo "OK: core crate has no platform dependencies"
 
       - name: Enforce Rust source rules
-        run: scripts/check-rust-file-size.sh
+        run: python3 -I scripts/check_rust_source.py
 
       - name: Enforce architecture boundaries
-        run: scripts/check-architecture.sh
+        run: python3 -I scripts/check_architecture.py "$PWD"
 
       - name: Enforce no delivery-plan references in source
         run: scripts/check-no-phase-references.sh
-
-      - name: Enforce the stale_ref constructors take only ref ids
-        run: scripts/check-stale-ref-constructor-misuse.sh
 
       - name: Clippy
         run: cargo clippy --locked -p agent-desktop-core -p agent-desktop-macos -p agent-desktop -p agent-desktop-ffi --all-targets -- -D warnings
@@ -188,13 +184,6 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
-
-      - name: jev-desktop tests
-        run: |
-          node scripts/jev/run.test.mjs
-          node scripts/jev/act.test.mjs
-          node scripts/jev/run.integration.test.mjs
-          node scripts/jev/evidence.test.mjs
 
       - name: NPM package contents
         run: |

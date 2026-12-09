@@ -16,8 +16,10 @@ import sys
 import time
 
 
-ROOT = Path(__file__).resolve().parent.parent
-from linux_live_gate_rules import (
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+SESSION_DIR = HERE / "session"
+from live_gate_rules import (
     BARE_CASES, CLI_WAYLAND, CURSOR_WAYLAND, EXTERNAL_WAYLAND, HELPER_PARENTS,
     MUTTER_MODULES, OPENBOX_CASES, PARALLEL_READS, TIERS, WAYLAND_MODULES,
 )
@@ -149,9 +151,13 @@ def source_hash():
     for folder in (ROOT / "crates", ROOT / "src"):
         files.extend(folder.rglob("*.rs"))
         files.extend(folder.rglob("Cargo.toml"))
-    files.extend(ROOT / "scripts" / name for name in (
-        "linux-live-gate.py", "linux_live_gate_rules.py", "linux-live-gate.sh", "private-session.sh",
-        "private-mutter-shell.sh", "private-wayland-shell.sh"))
+    files.extend([
+        HERE / "live_gate.py",
+        HERE / "live_gate_rules.py",
+        SESSION_DIR / "private-session.sh",
+        SESSION_DIR / "private-mutter-shell.sh",
+        SESSION_DIR / "private-wayland-shell.sh",
+    ])
     digest = hashlib.sha256()
     for path in sorted(files):
         digest.update(str(path.relative_to(ROOT)).encode())
@@ -242,9 +248,9 @@ def worker(manifest_path, tier, shard):
                    "--logfile", str(results), "--exact",
                    *task["tests"]]
         if any(name in EXTERNAL_WAYLAND for name in task["tests"]):
-            command = ["bash", str(ROOT / "scripts/private-wayland-shell.sh"), "--", *command]
+            command = ["bash", str(SESSION_DIR / "private-wayland-shell.sh"), "--", *command]
         if any(name in BARE_CASES for name in task["tests"]):
-            command = ["bash", str(ROOT / "scripts/private-session.sh"), "--", *command]
+            command = ["bash", str(SESSION_DIR / "private-session.sh"), "--", *command]
         code, seconds = run_bounded(command, log, manifest["timeout"])
         reported = [(name, status) for status, name in RESULT.findall(
             results.read_text(errors="replace") if results.exists() else "")]
@@ -268,13 +274,13 @@ def run_tier(manifest_path, tier):
     started = time.monotonic()
 
     def launch(shard):
-        command = ["bash", str(ROOT / "scripts/private-session.sh")]
+        command = ["bash", str(SESSION_DIR / "private-session.sh")]
         if tier in ("openbox", "wayland"):
             command.append("--wm")
         command.append("--")
         if tier == "mutter":
             command += ["env", "AGENT_DESKTOP_LIVE_WM=mutter", "bash",
-                        str(ROOT / "scripts/private-mutter-shell.sh"), "--"]
+                        str(SESSION_DIR / "private-mutter-shell.sh"), "--"]
         command += [sys.executable, str(Path(__file__).resolve()), "--worker",
                     str(manifest_path), tier, str(shard)]
         return run_bounded(command, directory / f"shard-{shard}.log", manifest["timeout"])

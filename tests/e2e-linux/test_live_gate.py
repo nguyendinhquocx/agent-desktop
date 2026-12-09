@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("linux-live-gate.py"))
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("live_gate.py"))
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 

@@ -2,7 +2,7 @@
 # Run a command inside a private desktop session: its own 0700 runtime dir, session bus,
 # Xvfb display and (with --wm) openbox. Nothing here touches the owner's desktop or the live
 # AT-SPI bus.
-# Usage: scripts/private-session.sh [--wm] [--screen WxHxD] -- command [args...]
+# Usage: tests/e2e-linux/session/private-session.sh [--wm] [--screen WxHxD] -- command [args...]
 #
 # The bus starts before Xvfb exists, so bus-activated apps (gnome-terminal-server, nautilus)
 # would otherwise inherit whatever display the caller carried and map their windows on the

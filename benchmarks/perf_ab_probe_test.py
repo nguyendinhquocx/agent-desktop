@@ -1,4 +1,4 @@
-"""Run with python3 scripts/perf_ab_probe_test.py."""
+"""Run with python3 benchmarks/perf_ab_probe_test.py."""
 from unittest.mock import patch
 
 import perf_ab_probe as probe

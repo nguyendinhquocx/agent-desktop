@@ -2,7 +2,7 @@
 # Runs a command against a private X11 session managed by mutter (gnome-shell --x11), the window
 # manager of a default GNOME desktop, on its own Xvfb display.
 # The display has the screen size given to private-session.sh --screen.
-# Usage: scripts/private-session.sh -- scripts/private-mutter-shell.sh [--] command [args...]
+# Usage: tests/e2e-linux/session/private-session.sh -- tests/e2e-linux/session/private-mutter-shell.sh [--] command [args...]
 # A fresh shell opens Activities Overview when its first window maps. Map an owned primer, wait
 # for that event, and close Overview through its D-Bus property before handing the display to tests.
 # DISPLAY names the new display for the
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 [ -n "${AGENT_DESKTOP_PRIVATE_SESSION:-}" ] || {
-  echo "private-mutter-shell: run it through scripts/private-session.sh" >&2
+  echo "private-mutter-shell: run it through tests/e2e-linux/session/private-session.sh" >&2
   exit 2
 }
 [ "${1:-}" = "--" ] && shift

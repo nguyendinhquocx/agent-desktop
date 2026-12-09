@@ -8,8 +8,8 @@
 # and writes an HTML report + raw JSON.
 #
 # Usage:
-#   scripts/perf-baseline-compare.sh [--base <ref>] [--apps "Slack,Google Chrome"]
-#                                    [--rounds N] [--out <dir>] [--skip-fixture]
+#   benchmarks/perf-baseline-compare.sh [--base <ref>] [--apps "Slack,Google Chrome"]
+#                                       [--rounds N] [--out <dir>] [--skip-fixture]
 #
 # Real-app probes never dispatch actions or alter application lifecycle.
 set -euo pipefail
@@ -79,7 +79,7 @@ if [ "$skip_fixture" -ne 1 ]; then
     "$out/fixture/AgentDeskFixture.app/Contents/MacOS/AgentDeskFixture" >/dev/null 2>&1 &
     fixture_pid=$!
     sleep 3
-    python3 scripts/perf_ab_probe.py --mode fixture --app AgentDeskFixture \
+    python3 benchmarks/perf_ab_probe.py --mode fixture --app AgentDeskFixture \
         --head-bin "$head_bin" --base-bin "$base_bin" --rounds "$rounds" \
         --json-out "$out/fixture-ab.json" >/dev/null
     cleanup_fixture
@@ -99,11 +99,11 @@ if [ -n "$apps" ]; then
             continue
         fi
         echo "== read-only probe: ${app} (${rounds} rounds, snapshots + find only)"
-        python3 scripts/perf_ab_probe.py --mode app --app "$app" \
+        python3 benchmarks/perf_ab_probe.py --mode app --app "$app" \
             --head-bin "$head_bin" --base-bin "$base_bin" --rounds "$rounds" \
             --json-out "$out/app-${slug}.json" >/dev/null || echo "   probe failed for ${app}"
     done
 fi
 
-python3 scripts/perf_report_html.py "$out" --head "$head_sha" --base "$base_sha"
+python3 benchmarks/perf_report_html.py "$out" --head "$head_sha" --base "$base_sha"
 echo "== artifacts: $out"

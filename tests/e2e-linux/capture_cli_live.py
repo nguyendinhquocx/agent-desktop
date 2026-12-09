@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive the release `screenshot` command in a private X session and compare each
-image with an independent xwd capture. Run through scripts/private-session.sh.
-Usage: check-linux-capture-cli.py PATH_TO_AGENT_DESKTOP"""
+image with an independent xwd capture. Run through tests/e2e-linux/session/private-session.sh.
+Usage: capture_cli_live.py PATH_TO_AGENT_DESKTOP"""
 import json
 import os
 import socket

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs a command against a private headless wlroots compositor session.
-# Usage: scripts/private-session.sh -- scripts/private-wlroots-shell.sh [--] command [args...]
+# Usage: tests/e2e-linux/session/private-session.sh -- tests/e2e-linux/session/private-wlroots-shell.sh [--] command [args...]
 # The compositor starts inside the private session's runtime dir with the headless backend, one
-# 1280x800 output and one virtual keyboard held by scripts/private-wlroots-keyboard.py (a session with
+# 1280x800 output and one virtual keyboard held by tests/e2e-linux/session/private-wlroots-keyboard.py (a session with
 # no keyboard gives no window focus, so no frame is ever active). A compositor is kept only once its control socket answers
 # an output query three times in a row and its Wayland socket advertises wl_output and the
 # xdg-output manager; one that fails the gate is killed by its process group and started again.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 [ -n "${AGENT_DESKTOP_PRIVATE_SESSION:-}" ] || {
-  echo "private-wlroots-shell: run it through scripts/private-session.sh" >&2
+  echo "private-wlroots-shell: run it through tests/e2e-linux/session/private-session.sh" >&2
   exit 2
 }
 [ "${1:-}" = "--" ] && shift
