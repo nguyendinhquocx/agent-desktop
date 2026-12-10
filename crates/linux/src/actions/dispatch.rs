@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use agent_desktop_core::actions::TypingMode;
 use agent_desktop_core::{
     Action, ActionRequest, ActionResult, ActionStep, AdapterError, Deadline, DeliverySemantics,
     ErrorCode, InteractionLease, InteractionPolicy, NativeHandle, StepMechanism,
@@ -21,9 +22,8 @@ use crate::input::physical::target_world::LiveWorld;
 use crate::input::physical::{target_keyboard, target_pointer};
 use crate::system::SharedBus;
 use crate::system::display::session_capabilities::SessionCapabilities;
-use crate::system::process::consent_surface::{
-    refuse_consent_surface, refuse_focused_consent_surface,
-};
+use crate::system::process::consent_surface::refuse_consent_surface;
+use crate::tree::capabilities::action_names::toggle_verbs;
 use crate::tree::{AtspiElement, atspi_element};
 
 #[path = "dispatch_leg.rs"]
@@ -239,11 +239,21 @@ fn run_action(
         }
         Action::SetValue(text) => set_value(&target, text, request.policy),
         Action::Clear => clear(&target, request.policy),
-        Action::TypeText(text) if request.policy.is_headed() => physical_first(
-            || deliver(bus, &request.action, Some(element), &request, lease),
-            || type_text(&target, text, request.policy),
-        ),
-        Action::TypeText(text) => type_text(&target, text, request.policy),
+        Action::TypeText(text)
+            if request.typing_mode == TypingMode::FixedIntervalUnit || text.is_empty() =>
+        {
+            if request.policy.is_headed() {
+                physical_first(
+                    || deliver(bus, &request.action, Some(element), &request, lease),
+                    || type_text(&target, text, request.policy),
+                )
+            } else {
+                type_text(&target, text, request.policy)
+            }
+        }
+        Action::TypeText(text) => {
+            crate::actions::typing::type_text(bus, &target, text, &request, lease)
+        }
         Action::ScrollTo => scroll_to(bus, caps, handle, lease),
         Action::DoubleClick | Action::TripleClick | Action::Scroll(_, _) | Action::PressKey(_) => {
             deliver(bus, &request.action, Some(element), &request, lease)
@@ -254,7 +264,14 @@ fn run_action(
     };
     match semantic {
         Err(error) if reaches_physical_without_verb(&request.action) && has_no_verb(&error) => {
-            deliver(bus, &request.action, Some(element), &request, lease)
+            match &request.action {
+                Action::TypeText(text)
+                    if request.typing_mode == TypingMode::EchoPaced && !text.is_empty() =>
+                {
+                    crate::actions::typing::type_physical(bus, &target, text, &request, lease)
+                }
+                _ => deliver(bus, &request.action, Some(element), &request, lease),
+            }
         }
         other => other.map_err(|error| {
             name_stopped_target(
@@ -273,7 +290,7 @@ fn toggled(
     bus: &SharedBus,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    match toggle_reporting(target, desired, false) {
+    match toggle_reporting(target, desired, false, toggle_verbs(desired)) {
         Err(error) if request.policy.is_headed() && has_no_verb(&error) => {
             let pointer = LivePointer {
                 bus,
@@ -294,9 +311,6 @@ pub(crate) fn deliver(
     request: &ActionRequest,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    if let (Action::PressKey(_), None) = (action, element) {
-        refuse_focused_consent_surface(&SessionCapabilities::current(), lease.deadline())?;
-    }
     deliver_in(
         &LiveWorld::new(bus, lease),
         action,
