@@ -47,6 +47,30 @@ fn default_permission_report_is_unknown_not_denied() {
 }
 
 #[test]
+fn an_empty_scope_reads_no_permission_through_the_default() {
+    let report = DefaultOnly
+        .permission_report_for(
+            crate::PermissionScope::NONE,
+            crate::Deadline::standard().unwrap(),
+        )
+        .expect("an empty scope never fails");
+
+    assert_eq!(report, crate::PermissionReport::default());
+}
+
+#[test]
+fn a_non_empty_scope_falls_back_to_the_adapter_report() {
+    let report = DefaultOnly
+        .permission_report_for(
+            crate::PermissionScope::ACCESSIBILITY,
+            crate::Deadline::standard().unwrap(),
+        )
+        .expect("the default report is never an error");
+
+    assert_eq!(report.accessibility, crate::PermissionState::Unknown);
+}
+
+#[test]
 fn default_ref_focus_window_preserves_saved_evidence_without_native_reads() {
     let mut entry = crate::adapter::minimal_ref_entry("menuitem", Some("Choice"));
     entry.source.source_window_id = Some("opaque-window".into());

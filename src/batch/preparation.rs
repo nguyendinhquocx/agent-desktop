@@ -1,5 +1,5 @@
 use agent_desktop_core::{
-    AdapterError, AppError, DeliverySemantics, ErrorCode, PermissionReport,
+    AdapterError, AppError, DeliverySemantics, ErrorCode, PermissionReport, PermissionScope,
     commands::batch::BatchCommand, context::CommandContext,
 };
 use serde_json::{Value, json};
@@ -17,35 +17,62 @@ pub(super) struct PreparedCommand {
 
 type ParsedEntry = (usize, String, Commands, Option<String>);
 
-pub(super) fn validate_entries(input: &str) -> Result<(), AppError> {
-    parse_entries(input).map(|_| ())
+/// Every batch entry, decoded and validated once. The permission scope, the
+/// per-entry preflight, and the run all read this same list.
+#[derive(Debug)]
+pub(crate) struct ParsedBatch {
+    entries: Vec<ParsedEntry>,
 }
 
+impl ParsedBatch {
+    pub(crate) fn permission_scope(&self) -> PermissionScope {
+        self.entries
+            .iter()
+            .fold(PermissionScope::NONE, |scope, (_, _, command, _)| {
+                scope.union(crate::command_policy::permission_scope(command))
+            })
+    }
+
+    pub(super) fn prepare(
+        self,
+        permission_report: &PermissionReport,
+        context: &CommandContext,
+    ) -> Result<Vec<PreparedCommand>, AppError> {
+        for (index, name, command, _) in &self.entries {
+            crate::command_policy::preflight(command, permission_report)
+                .map_err(|error| located_error(*index, name, error))?;
+        }
+        self.entries
+            .into_iter()
+            .map(|(index, name, command, session)| {
+                let item_context = context
+                    .for_batch_item(session)
+                    .map_err(|error| located_error(index, &name, error))?;
+                crate::command_policy::preflight_context(&command, &item_context)
+                    .map_err(|error| located_error(index, &name, error))?;
+                Ok(PreparedCommand {
+                    name,
+                    command,
+                    context: item_context,
+                })
+            })
+            .collect()
+    }
+}
+
+pub(crate) fn validate_entries(input: &str) -> Result<(), AppError> {
+    parse_and_validate(input).map(|_| ())
+}
+
+/// Prepares every entry from JSON in one step, for tests that pin how one bad
+/// entry refuses the whole batch before anything runs.
+#[cfg(test)]
 pub(super) fn prepare(
     input: &str,
     permission_report: &PermissionReport,
     context: &CommandContext,
 ) -> Result<Vec<PreparedCommand>, AppError> {
-    let parsed = parse_entries(input)?;
-    for (index, name, command, _) in &parsed {
-        crate::command_policy::preflight(command, permission_report)
-            .map_err(|error| located_error(*index, name, error))?;
-    }
-    parsed
-        .into_iter()
-        .map(|(index, name, command, session)| {
-            let item_context = context
-                .for_batch_item(session)
-                .map_err(|error| located_error(index, &name, error))?;
-            crate::command_policy::preflight_context(&command, &item_context)
-                .map_err(|error| located_error(index, &name, error))?;
-            Ok(PreparedCommand {
-                name,
-                command,
-                context: item_context,
-            })
-        })
-        .collect()
+    parse_and_validate(input)?.prepare(permission_report, context)
 }
 
 /// The batch input limit. The stdin route applies it to the bytes it read
@@ -61,7 +88,9 @@ pub(crate) fn check_json_size(len: usize) -> Result<(), AppError> {
     Ok(())
 }
 
-fn parse_entries(input: &str) -> Result<Vec<ParsedEntry>, AppError> {
+/// Parses every entry and rejects malformed input before any platform state
+/// or permission report is read.
+pub(crate) fn parse_and_validate(input: &str) -> Result<ParsedBatch, AppError> {
     check_json_size(input.len())?;
     let items = agent_desktop_core::commands::batch::parse_commands(input)?;
     if items.len() > MAX_BATCH_ENTRIES {
@@ -70,11 +99,11 @@ fn parse_entries(input: &str) -> Result<Vec<ParsedEntry>, AppError> {
             json!({ "actual_entries": items.len(), "max_entries": MAX_BATCH_ENTRIES }),
         ));
     }
-    let mut parsed = Vec::with_capacity(items.len());
+    let mut entries = Vec::with_capacity(items.len());
     for (index, item) in items.into_iter().enumerate() {
-        parsed.push(parse_entry(index, item)?);
+        entries.push(parse_entry(index, item)?);
     }
-    Ok(parsed)
+    Ok(ParsedBatch { entries })
 }
 
 fn parse_entry(index: usize, item: BatchCommand) -> Result<ParsedEntry, AppError> {

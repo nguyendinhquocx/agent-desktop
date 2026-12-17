@@ -24,7 +24,9 @@ impl ObservationOps for LinuxAdapter {
             crate::system::display::session_services::Facts::UNREAD
         };
         let x11_answers = crate::system::display::session_status::x11_answers(&caps, deadline);
-        let surface = crate::system::display::session_status::surface(&caps, &facts, x11_answers);
+        let extension = caps.extension(deadline);
+        let surface =
+            crate::system::display::session_status::surface(&caps, &facts, x11_answers, extension);
         Some(crate::system::shell::with_support(self.bus(), surface))
     }
 
@@ -59,6 +61,10 @@ impl ObservationOps for LinuxAdapter {
         observed_token: Option<&str>,
     ) -> Result<(), AdapterError> {
         crate::tree::menu::menu_resolve::validate_observed_context(entry, observed_token)
+    }
+
+    fn may_retain_element_tokens(&self) -> bool {
+        true
     }
 
     fn resolve_locator_anchor(

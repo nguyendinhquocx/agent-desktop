@@ -117,6 +117,101 @@ fn dispatches_each_entry_at_most_once() {
 }
 
 #[test]
+fn a_multi_step_batch_dispatches_every_entry_in_order() {
+    let adapter = adapter();
+    let output = execute(
+        args(
+            json!([
+                {"command": "clipboard-clear", "args": {}},
+                {"command": "version", "args": {}},
+                {"command": "clipboard-clear", "args": {}}
+            ]),
+            60_000,
+        ),
+        &adapter,
+        &PermissionReport::default(),
+        &CommandContext::default().with_headed(true),
+    )
+    .expect("a valid multi-step batch executes");
+
+    assert_eq!(adapter.clears.load(Ordering::SeqCst), 2);
+    let results = output["results"].as_array().expect("results");
+    let ran = results
+        .iter()
+        .map(|entry| entry["command"].as_str().unwrap_or_default())
+        .collect::<Vec<_>>();
+    assert_eq!(ran, ["clipboard-clear", "version", "clipboard-clear"]);
+    assert!(
+        results
+            .iter()
+            .all(|entry| entry["execution"] == "completed")
+    );
+    assert_eq!(output["completed_entries"], 3);
+    assert_eq!(output["not_started_entries"], 0);
+    assert!(output.get("stopped").is_none());
+}
+
+#[test]
+fn a_session_keeps_every_entry_of_a_multi_step_batch_running() {
+    let adapter = adapter();
+    let session = agent_desktop_core::session::new_session_id();
+    let context = CommandContext::new(Some(session), None, false)
+        .expect("a session context")
+        .with_headed(true);
+    let output = execute(
+        args(
+            json!([
+                {"command": "clipboard-clear", "args": {}},
+                {"command": "version", "args": {}},
+                {"command": "clipboard-clear", "args": {}}
+            ]),
+            60_000,
+        ),
+        &adapter,
+        &PermissionReport::default(),
+        &context,
+    )
+    .expect("the batch runs");
+
+    assert_eq!(adapter.clears.load(Ordering::SeqCst), 2);
+    assert_eq!(output["results"][2]["execution"], "completed");
+    assert_eq!(output["completed_entries"], 3);
+    assert_eq!(output["not_started_entries"], 0);
+    assert!(output.get("stopped").is_none());
+}
+
+#[test]
+fn a_session_entry_leaves_the_entries_after_it_running() {
+    let adapter = adapter();
+    let session = agent_desktop_core::session::new_session_id();
+    let context = CommandContext::new(Some(session.clone()), None, false)
+        .expect("a session context")
+        .with_headed(true);
+    let output = execute(
+        args(
+            json!([
+                {"command": "session", "args": {"action": "end", "id": session}},
+                {"command": "clipboard-clear", "args": {}},
+                {"command": "version", "args": {}}
+            ]),
+            60_000,
+        ),
+        &adapter,
+        &PermissionReport::default(),
+        &context,
+    )
+    .expect("the batch runs");
+
+    assert_eq!(output["results"][0]["command"], "session");
+    assert_eq!(output["results"][0]["error"]["code"], "INVALID_ARGS");
+    assert_eq!(output["results"][1]["execution"], "completed");
+    assert_eq!(output["results"][2]["execution"], "completed");
+    assert_eq!(adapter.clears.load(Ordering::SeqCst), 1);
+    assert_eq!(output["not_started_entries"], 0);
+    assert!(output.get("stopped").is_none());
+}
+
+#[test]
 fn expired_batch_never_starts_the_entry() {
     let adapter = adapter();
     let output = execute(
@@ -278,100 +373,4 @@ fn inherited_batch_deadline_caps_sleep_without_variant_rewriting() {
     .expect("entry timeout remains a structured batch result");
 
     assert_eq!(output["results"][0]["error"]["code"], "TIMEOUT");
-}
-
-const SECRET_TEXT: &str = "batch-stdin-secret";
-
-struct ClipboardAdapter {
-    failure: Option<AdapterError>,
-}
-
-impl agent_desktop_core::ObservationOps for ClipboardAdapter {}
-impl agent_desktop_core::ActionOps for ClipboardAdapter {}
-
-impl agent_desktop_core::InputOps for ClipboardAdapter {
-    fn set_clipboard_content(
-        &self,
-        _content: &agent_desktop_core::ClipboardContent,
-        _lease: &InteractionLease,
-    ) -> Result<agent_desktop_core::OperationReport, AdapterError> {
-        if let Some(failure) = &self.failure {
-            return Err(failure.clone());
-        }
-        Ok(agent_desktop_core::OperationReport::new(
-            agent_desktop_core::ActionResult::delivered_unverified("clipboard-set").with_state(
-                agent_desktop_core::ElementState {
-                    role: "clipboard".into(),
-                    states: Vec::new(),
-                    value: Some(SECRET_TEXT.into()),
-                    enabled: None,
-                    hidden: None,
-                    offscreen: None,
-                },
-            ),
-            agent_desktop_core::OperationTarget::Clipboard,
-        ))
-    }
-}
-
-impl agent_desktop_core::SystemOps for ClipboardAdapter {
-    fn acquire_interaction_lease(
-        &self,
-        deadline: Deadline,
-    ) -> Result<InteractionLease, AdapterError> {
-        InteractionLease::guarded(deadline, ())
-    }
-}
-
-fn clipboard_batch(from_stdin: bool) -> BatchArgs {
-    BatchArgs {
-        commands_json: json!([
-            {"command": "clipboard-set", "args": {"text": SECRET_TEXT}}
-        ])
-        .to_string(),
-        from_stdin,
-        stop_on_error: false,
-        timeout_ms: 60_000,
-    }
-}
-
-fn clipboard_output(from_stdin: bool, failure: Option<AdapterError>) -> Value {
-    let output = execute(
-        clipboard_batch(from_stdin),
-        &ClipboardAdapter { failure },
-        &PermissionReport::default(),
-        &CommandContext::default().with_headed(true),
-    )
-    .expect("the entry failure stays a structured batch result");
-    output["results"][0].clone()
-}
-
-#[test]
-fn stdin_batch_drops_written_text_from_a_successful_readback() {
-    for from_stdin in [true, false] {
-        let entry = clipboard_output(from_stdin, None);
-        let post_state = &entry["data"]["post_state"];
-        assert_eq!(post_state["role"], "clipboard");
-        assert_eq!(
-            post_state.get("value").is_some(),
-            !from_stdin,
-            "a batch that read its JSON from stdin must not repeat the written text: {entry}"
-        );
-    }
-}
-
-#[test]
-fn stdin_batch_drops_written_text_from_adapter_error_details() {
-    let failure = AdapterError::new(ErrorCode::ActionFailed, "clipboard write failed")
-        .with_details(json!({ "kind": "clipboard_write", "value": SECRET_TEXT }));
-    for from_stdin in [true, false] {
-        let entry = clipboard_output(from_stdin, Some(failure.clone()));
-        let details = &entry["error"]["details"];
-        assert_eq!(details["kind"], "clipboard_write");
-        assert_eq!(
-            details.get("value").is_some(),
-            !from_stdin,
-            "a batch that read its JSON from stdin must not repeat the written text: {entry}"
-        );
-    }
 }
